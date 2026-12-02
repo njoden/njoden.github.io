@@ -34,6 +34,9 @@
   .choice { display: block; font-size: 14px; margin: 2px 0; }
   .choice b { display: inline-block; min-width: 1.4em; }
   #boxes { margin-top: 24px; }
+  .global-choices { background:#fff; border:1px solid #d0d7de; border-radius:10px; padding:10px 12px; margin-bottom:20px; font-size:14px; }
+  .global-choices .choices-title { font-size:13px; font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; }
+  .global-choices .choices-title button { font-size:13px; padding:4px 10px; }
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
   .overlay.open { display: flex; }
   .modal { background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow: auto; }
@@ -55,6 +58,8 @@
 
   <button id="openAdd" type="button">項目登録</button>
 
+  <div class="global-choices" id="globalChoices"></div>
+
   <div id="items"></div>
   <p id="noItems" class="empty">まだ項目がありません。「項目登録」から追加してください。</p>
 
@@ -72,7 +77,7 @@
     <input id="itemName" type="text" placeholder="項目名を入力" autocomplete="off">
     <label class="field">選択肢（1つだけ選ぶ）</label>
     <div class="cats" id="catList"></div>
-    <p class="hint">A・B・Cは編集中のボックスの選択肢です。ボックスごとに内容が違います。</p>
+    <p class="hint">A・B・Cはサイト全体で共通の選択肢です。</p>
     <div class="actions">
       <button type="button" id="cancelAdd">キャンセル</button>
       <button type="button" class="submit" id="submitAdd">登録</button>
@@ -84,7 +89,7 @@
 <div class="overlay" id="editOverlay">
   <div class="modal" role="dialog" aria-modal="true">
     <h2 id="editTitle">選択肢を編集</h2>
-    <p class="hint">このボックスの A・B・C の内容を設定します（ボックスごとに別々に設定できます）。</p>
+    <p class="hint">サイト全体で共通の A・B・C の内容を設定します。すべてのボックス・項目に同じ設定が使われます。</p>
     <label class="field">選択肢</label>
     <div class="abcrow"><b>A</b><input type="text" id="editA" autocomplete="off"></div>
     <div class="abcrow"><b>B</b><input type="text" id="editB" autocomplete="off"></div>
@@ -104,6 +109,11 @@
   function newBox() { return { entries: [], locked: false, choices: defaultChoices() }; }
 
   var state = load() || { items: [], boxes: [ newBox() ] };
+  if (!state.choices || typeof state.choices !== 'object') {
+    var first = state.boxes && state.boxes[0] && state.boxes[0].choices;
+    state.choices = (first && typeof first === 'object') ? { A: first.A || 'A', B: first.B || 'B', C: first.C || 'C' } : defaultChoices();
+  }
+  KEYS.forEach(function (k) { if (typeof state.choices[k] !== 'string' || !state.choices[k]) state.choices[k] = k; });
   state.items.forEach(function (it) {
     if (typeof it.categoryKey !== 'string') it.categoryKey = (it.category && KEYS.indexOf(it.category) !== -1) ? it.category : '';
   });
@@ -137,7 +147,7 @@
   /* 項目追加ポップアップ */
   function openModal() {
     nameEl.value = '';
-    var ch = currentBox().choices;
+    var ch = state.choices;
     var html = KEYS.map(function (k, i) {
       return '<label><input type="radio" name="cat" value="' + k + '"' + (i === 0 ? ' checked' : '') + '> <b>' + k + '</b>：' + esc(ch[k]) + '</label>';
     }).join('');
@@ -163,14 +173,11 @@
   }
 
   /* ABC編集ポップアップ */
-  function openEdit(bi) {
-    var box = state.boxes[bi];
-    if (!box || box.locked) return;
-    editingBoxIndex = bi;
-    document.getElementById('editTitle').textContent = 'ボックス ' + (bi + 1) + ' の選択肢を編集';
-    document.getElementById('editA').value = box.choices.A;
-    document.getElementById('editB').value = box.choices.B;
-    document.getElementById('editC').value = box.choices.C;
+  function openEdit() {
+    document.getElementById('editTitle').textContent = '選択肢を編集（サイト全体共通）';
+    document.getElementById('editA').value = state.choices.A;
+    document.getElementById('editB').value = state.choices.B;
+    document.getElementById('editC').value = state.choices.C;
     editOverlay.classList.add('open');
     document.getElementById('editA').focus();
   }
@@ -178,16 +185,18 @@
   document.getElementById('cancelEdit').addEventListener('click', closeEdit);
   editOverlay.addEventListener('click', function (e) { if (e.target === editOverlay) closeEdit(); });
   document.getElementById('submitEdit').addEventListener('click', function () {
-    var box = state.boxes[editingBoxIndex];
-    if (!box) { closeEdit(); return; }
     KEYS.forEach(function (k) {
       var v = document.getElementById('edit' + k).value.trim();
-      box.choices[k] = v || k;
+      state.choices[k] = v || k;
     });
     save(); render(); closeEdit();
   });
 
   function render() {
+    document.getElementById('globalChoices').innerHTML =
+      '<div class="choices-title"><span>選択肢（サイト全体共通）</span><button type="button" id="editGlobal">選択肢を編集</button></div>' +
+      KEYS.map(function (k) { return '<span class="choice"><b>' + k + '</b>：' + esc(state.choices[k]) + '</span>'; }).join('');
+    document.getElementById('editGlobal').addEventListener('click', openEdit);
     noItemsEl.style.display = state.items.length ? 'none' : 'block';
     itemsEl.innerHTML = state.items.map(function (it) {
       return '<div class="item">' +
@@ -203,21 +212,15 @@
 
     boxListEl.innerHTML = state.boxes.map(function (box, bi) {
       var rows = box.entries.map(function (en) {
-        var label = en.categoryKey ? '（' + en.categoryKey + '：' + esc(box.choices[en.categoryKey] || en.categoryKey) + '）' : '';
+        var label = en.categoryKey ? '（' + en.categoryKey + '：' + esc(state.choices[en.categoryKey] || en.categoryKey) + '）' : '';
         return '<li>' + esc(en.name) + label + ' × ' + en.count + '</li>';
       }).join('');
       if (!rows) rows = '<li style="list-style:none;margin-left:-20px;color:#656d76;">（まだ何も入っていません）</li>';
-
-      var choicesHtml = '<div class="choices"><div class="choices-title"><span>このボックスの選択肢</span>' +
-        (box.locked ? '' : '<button type="button" data-editbox="' + bi + '">選択肢を編集</button>') + '</div>' +
-        KEYS.map(function (k) { return '<span class="choice"><b>' + k + '</b>：' + esc(box.choices[k]) + '</span>'; }).join('') +
-        '</div>';
 
       return '<div class="box' + (box.locked ? ' locked' : '') + '">' +
         '<div class="box-head"><strong>ボックス ' + (bi + 1) + '</strong>' +
         '<span class="badge">' + (box.locked ? '確定済み' : '編集中') + '</span></div>' +
         '<ul>' + rows + '</ul>' +
-        choicesHtml +
         (box.locked ? '' : '<button type="button" class="confirm" data-confirm="1">確定</button>') +
       '</div>';
     }).join('');
@@ -244,9 +247,7 @@
           if (found) found.count++; else box.entries.push({ name: it.name, count: 1, categoryKey: it.categoryKey || '' });
         }
       });
-    } else if (t.hasAttribute('data-editbox')) {
-      openEdit(Number(t.getAttribute('data-editbox')));
-      return;
+    } else if (false) {
     } else if (t.hasAttribute('data-confirm')) {
       var box = currentBox();
       box.locked = true;
