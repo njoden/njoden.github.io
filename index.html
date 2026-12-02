@@ -202,9 +202,10 @@
     state.items.push(newItem(name));
     setNameEl.value = '';
     save(); render(); renderSetList();
-    setNameEl.focus();
   }
-  document.getElementById('setAddItem').addEventListener('click', addItemFromSettings);
+  var setAddBtn = document.getElementById('setAddItem');
+  setAddBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+  setAddBtn.addEventListener('click', addItemFromSettings);
   setNameEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') addItemFromSettings(); });
 
   function render() {
