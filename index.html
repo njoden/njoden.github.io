@@ -8,7 +8,9 @@
   * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; padding: 16px; background: #f6f8fa; color: #1f2328; }
   main { max-width: 640px; margin: 0 auto; }
-  h1 { font-size: 20px; margin: 8px 0 16px; }
+  h1 { font-size: 20px; margin: 0; }
+  header.top { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 16px; }
+  header.top #openSettings { font-weight: 600; }
   h2 { font-size: 16px; margin: 0 0 8px; }
   button { cursor: pointer; border: 1px solid #d0d7de; background: #fff; border-radius: 8px; padding: 8px 12px; font-size: 15px; }
   button:disabled { opacity: .45; cursor: not-allowed; }
@@ -54,11 +56,20 @@
   .modal .actions { display: flex; gap: 8px; margin-top: 20px; }
   .modal .actions .submit { flex: 1; background: #1f883d; color: #fff; border-color: #1f883d; font-weight: 600; padding: 10px; }
   .modal .hint { font-size: 12px; color: #656d76; margin-top: 4px; }
+  .candrow { display: flex; gap: 8px; margin-bottom: 8px; }
+  .candrow input { flex: 1; }
+  .canditem { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 2px 4px 2px 10px; margin: 0 6px 6px 0; border-radius: 999px; background: #ddf4ff; color: #0969da; border: 1px solid #54aeff; }
+  .canditem button { border: none; background: transparent; padding: 0 6px; font-size: 14px; color: #0969da; }
+  .candpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .candpick button { font-size: 14px; padding: 4px 10px; border-radius: 999px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>項目カウンタ</h1>
+  <header class="top">
+    <h1>項目カウンタ</h1>
+    <button id="openSettings" type="button">設定</button>
+  </header>
 
   <button id="openAdd" type="button">項目登録</button>
 
@@ -79,6 +90,7 @@
     <h2>項目を追加</h2>
     <label class="field" for="itemName">項目名</label>
     <input id="itemName" type="text" placeholder="項目名を入力" autocomplete="off">
+    <div class="candpick" id="candPick"></div>
     <label class="field">選択肢（1つだけ選ぶ）</label>
     <div class="cats" id="catList"></div>
     <p class="hint">A・B・Cはサイト全体で共通の選択肢です。</p>
@@ -92,9 +104,15 @@
 <!-- ABC編集ポップアップ -->
 <div class="overlay" id="editOverlay">
   <div class="modal" role="dialog" aria-modal="true">
-    <h2 id="editTitle">選択肢を編集</h2>
+    <h2 id="editTitle">設定</h2>
+    <label class="field">項目の候補</label>
+    <div class="candrow">
+      <input type="text" id="candInput" placeholder="候補の項目名を入力" autocomplete="off">
+      <button type="button" id="candAdd">追加</button>
+    </div>
+    <div id="candList"></div>
+    <label class="field">選択肢の候補（A・B・C）</label>
     <p class="hint">サイト全体で共通の A・B・C の内容を設定します。すべてのボックス・項目に同じ設定が使われます。</p>
-    <label class="field">選択肢</label>
     <div class="abcrow"><b>A</b><input type="text" id="editA" autocomplete="off"></div>
     <div class="abcrow"><b>B</b><input type="text" id="editB" autocomplete="off"></div>
     <div class="abcrow"><b>C</b><input type="text" id="editC" autocomplete="off"></div>
@@ -118,6 +136,7 @@
     state.choices = (first && typeof first === 'object') ? { A: first.A || 'A', B: first.B || 'B', C: first.C || 'C' } : defaultChoices();
   }
   KEYS.forEach(function (k) { if (typeof state.choices[k] !== 'string' || !state.choices[k]) state.choices[k] = k; });
+  if (!Array.isArray(state.itemCandidates)) state.itemCandidates = [];
   state.items.forEach(function (it) {
     if (typeof it.categoryKey !== 'string') it.categoryKey = (it.category && KEYS.indexOf(it.category) !== -1) ? it.category : '';
   });
@@ -153,6 +172,10 @@
   /* 項目追加ポップアップ */
   function openModal() {
     nameEl.value = '';
+    var pick = document.getElementById('candPick');
+    pick.innerHTML = state.itemCandidates.map(function (c) {
+      return '<button type="button" data-pickcand="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('');
     var ch = state.choices;
     var html = KEYS.map(function (k, i) {
       return '<label><input type="radio" name="cat" value="' + k + '"' + (i === 0 ? ' checked' : '') + '> <b>' + k + '</b>：' + esc(ch[k]) + '</label>';
@@ -179,14 +202,35 @@
   }
 
   /* ABC編集ポップアップ */
+  function renderCandidates() {
+    var el = document.getElementById('candList');
+    if (!state.itemCandidates.length) {
+      el.innerHTML = '<span style="font-size:13px;color:#656d76;">（候補はまだありません）</span>';
+      return;
+    }
+    el.innerHTML = state.itemCandidates.map(function (c, i) {
+      return '<span class="canditem">' + esc(c) + '<button type="button" data-delcand="' + i + '" aria-label="削除">×</button></span>';
+    }).join('');
+  }
+  function addCandidate() {
+    var input = document.getElementById('candInput');
+    var v = input ? input.value.trim() : '';
+    if (!v) { if (input) input.focus(); return; }
+    if (state.itemCandidates.indexOf(v) === -1) state.itemCandidates.push(v);
+    if (input) input.value = '';
+    save(); renderCandidates();
+  }
   function openEdit() {
-    document.getElementById('editTitle').textContent = '選択肢を編集（サイト全体共通）';
+    document.getElementById('editTitle').textContent = '設定';
     document.getElementById('editA').value = state.choices.A;
     document.getElementById('editB').value = state.choices.B;
     document.getElementById('editC').value = state.choices.C;
+    renderCandidates();
     editOverlay.classList.add('open');
-    document.getElementById('editA').focus();
   }
+  document.getElementById('openSettings').addEventListener('click', openEdit);
+  document.getElementById('candAdd').addEventListener('click', addCandidate);
+  document.getElementById('candInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') addCandidate(); });
   function closeEdit() { editOverlay.classList.remove('open'); editingBoxIndex = -1; }
   document.getElementById('cancelEdit').addEventListener('click', closeEdit);
   editOverlay.addEventListener('click', function (e) { if (e.target === editOverlay) closeEdit(); });
@@ -200,9 +244,8 @@
 
   function render() {
     document.getElementById('globalChoices').innerHTML =
-      '<div class="choices-title"><span>選択肢（サイト全体共通）</span><button type="button" id="editGlobal">選択肢を編集</button></div>' +
+      '<div class="choices-title"><span>選択肢（サイト全体共通）</span></div>' +
       KEYS.map(function (k) { return '<span class="choice"><b>' + k + '</b>：' + esc(state.choices[k]) + '</span>'; }).join('');
-    document.getElementById('editGlobal').addEventListener('click', openEdit);
     noItemsEl.style.display = state.items.length ? 'none' : 'block';
     itemsEl.innerHTML = state.items.map(function (it) {
       return '<div class="item">' +
@@ -240,16 +283,29 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t.hasAttribute) return;
+    if (t.hasAttribute('data-pickcand')) {
+      nameEl.value = t.getAttribute('data-pickcand');
+      nameEl.focus();
+      return;
+    }
+    if (t.hasAttribute('data-delcand')) {
+      state.itemCandidates.splice(Number(t.getAttribute('data-delcand')), 1);
+      save(); renderCandidates();
+      return;
+    }
     var id;
     if (t.hasAttribute('data-inc')) {
       id = t.getAttribute('data-inc');
-      state.items.forEach(function (it) { if (it.id === id) it.count++; });
+      if (!Array.isArray(state.itemCandidates)) state.itemCandidates = [];
+  state.items.forEach(function (it) { if (it.id === id) it.count++; });
     } else if (t.hasAttribute('data-dec')) {
       id = t.getAttribute('data-dec');
-      state.items.forEach(function (it) { if (it.id === id && it.count > 0) it.count--; });
+      if (!Array.isArray(state.itemCandidates)) state.itemCandidates = [];
+  state.items.forEach(function (it) { if (it.id === id && it.count > 0) it.count--; });
     } else if (t.hasAttribute('data-use')) {
       id = t.getAttribute('data-use');
-      state.items.forEach(function (it) {
+      if (!Array.isArray(state.itemCandidates)) state.itemCandidates = [];
+  state.items.forEach(function (it) {
         if (it.id === id && it.count > 0) {
           it.count--;
           var box = currentBox();
