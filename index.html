@@ -49,6 +49,10 @@
   .setitem .nm { flex: 1; word-break: break-all; }
   .setitem button { padding: 2px 8px; }
   .modal .hint { font-size: 12px; color: #656d76; margin-top: 4px; }
+  .choicerow { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .choicerow input { flex: 1; }
+  .choicerow button { padding: 8px 10px; }
+  #setAddChoice { width: 100%; padding: 10px; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -83,6 +87,11 @@
     <label class="field">追加した項目</label>
     <div id="setItemList"></div>
 
+    <label class="field">選択肢</label>
+    <div id="setChoiceList"></div>
+    <button type="button" id="setAddChoice">選択肢を追加</button>
+    <p class="hint">選択肢は増やしたり減らしたりできます。各ボックスのチェックに反映されます（項目とは独立です）。</p>
+
     <button type="button" class="closebtn" id="closeSettings">閉じる</button>
   </div>
 </div>
@@ -91,6 +100,7 @@
 (function () {
   var KEY = 'counter-app-v1';
   var KEYS = ['A', 'B', 'C'];
+  function defaultChoiceList() { return [ { id: 'A', label: 'A' }, { id: 'B', label: 'B' }, { id: 'C', label: 'C' } ]; }
   function newBox() { return { entries: [], locked: false, checks: { A: false, B: false, C: false } }; }
   function newItem(name) {
     return { id: Date.now() + '-' + Math.random().toString(36).slice(2), name: name, count: 0 };
@@ -111,10 +121,18 @@
     });
     state.itemCandidates = [];
   }
+  if (!Array.isArray(state.choicesList) || !state.choicesList.length) {
+    var old = (state.choices && typeof state.choices === 'object') ? state.choices : null;
+    state.choicesList = defaultChoiceList().map(function (c) {
+      return { id: c.id, label: (old && typeof old[c.id] === 'string' && old[c.id]) ? old[c.id] : c.label };
+    });
+  }
+  state.choicesList = state.choicesList.filter(function (c) { return c && typeof c.id === 'string'; });
+  state.choicesList.forEach(function (c) { if (typeof c.label !== 'string') c.label = c.id; });
   state.boxes.forEach(function (b) {
     if (!Array.isArray(b.entries)) b.entries = [];
-    if (!b.checks || typeof b.checks !== 'object') b.checks = { A: false, B: false, C: false };
-    KEYS.forEach(function (k) { if (typeof b.checks[k] !== 'boolean') b.checks[k] = false; });
+    if (!b.checks || typeof b.checks !== 'object') b.checks = {};
+    state.choicesList.forEach(function (c) { if (typeof b.checks[c.id] !== 'boolean') b.checks[c.id] = false; });
     b.entries.forEach(function (en) {
       if (typeof en.categoryKey !== 'string') en.categoryKey = (en.category && KEYS.indexOf(en.category) !== -1) ? en.category : '';
     });
@@ -147,7 +165,33 @@
         '</span><button type="button" data-delitem="' + it.id + '" aria-label="削除">×</button></div>';
     }).join('');
   }
-  function openSettings() { renderSetList(); settingsOverlay.classList.add('open'); setNameEl.focus(); }
+  var setChoiceListEl = document.getElementById('setChoiceList');
+  function renderSetChoices() {
+    if (!state.choicesList.length) {
+      setChoiceListEl.innerHTML = '<span style="font-size:13px;color:#656d76;">（選択肢はありません）</span>';
+      return;
+    }
+    setChoiceListEl.innerHTML = state.choicesList.map(function (c) {
+      return '<div class="choicerow"><input type="text" data-choice-label="' + esc(c.id) + '" value="' + esc(c.label) + '" autocomplete="off">' +
+        '<button type="button" data-delchoice="' + esc(c.id) + '" aria-label="削除">×</button></div>';
+    }).join('');
+  }
+  function addChoice() {
+    var id = 'c' + Date.now().toString(36);
+    state.choicesList.push({ id: id, label: '選択肢' + (state.choicesList.length + 1) });
+    state.boxes.forEach(function (b) { b.checks[id] = false; });
+    save(); render(); renderSetChoices();
+  }
+  document.getElementById('setAddChoice').addEventListener('click', addChoice);
+  setChoiceListEl.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.hasAttribute && t.hasAttribute('data-choice-label')) {
+      var cid = t.getAttribute('data-choice-label');
+      state.choicesList.forEach(function (c) { if (c.id === cid) c.label = t.value.trim() || c.label; });
+      save(); render();
+    }
+  });
+  function openSettings() { renderSetList(); renderSetChoices(); settingsOverlay.classList.add('open'); setNameEl.focus(); }
   function closeSettings() { settingsOverlay.classList.remove('open'); }
   document.getElementById('openSettings').addEventListener('click', openSettings);
   document.getElementById('closeSettings').addEventListener('click', closeSettings);
@@ -189,9 +233,9 @@
         '<span class="badge">' + (box.locked ? '確定済み' : '編集中') + '</span></div>' +
         '<ul>' + rows + '</ul>' +
         '<div class="checks"><div class="checks-title">選択（このボックス）</div>' +
-        KEYS.map(function (k) {
-          return '<label><input type="checkbox" data-check="' + bi + ':' + k + '"' + (box.checks[k] ? ' checked' : '') + (box.locked ? ' disabled' : '') + '> <b>' + k + '</b></label>';
-        }).join('') +
+        (state.choicesList.length ? state.choicesList.map(function (c) {
+          return '<label><input type="checkbox" data-check="' + bi + ':' + esc(c.id) + '"' + (box.checks[c.id] ? ' checked' : '') + (box.locked ? ' disabled' : '') + '> ' + esc(c.label) + '</label>';
+        }).join('') : '<span style="font-size:13px;color:#656d76;">（選択肢はありません）</span>') +
         '</div>' +
         (box.locked ? '' : '<button type="button" class="confirm" data-confirm="1">確定</button>') +
       '</div>';
@@ -202,6 +246,13 @@
     var t = e.target;
     if (!t.hasAttribute) return;
     var id;
+    if (t.hasAttribute('data-delchoice')) {
+      var dcid = t.getAttribute('data-delchoice');
+      state.choicesList = state.choicesList.filter(function (c) { return c.id !== dcid; });
+      state.boxes.forEach(function (b) { delete b.checks[dcid]; });
+      save(); render(); renderSetChoices();
+      return;
+    }
     if (t.hasAttribute('data-delitem')) {
       id = t.getAttribute('data-delitem');
       state.items = state.items.filter(function (it) { return it.id !== id; });
