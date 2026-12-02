@@ -27,6 +27,7 @@
   .box.locked { background: #f0f1f3; color: #656d76; }
   .box .box-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .box .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #ddf4ff; color: #0969da; }
+  .box .confirmed-date { font-size: 13px; color: #656d76; margin-bottom: 8px; }
   .box.locked .badge { background: #e7e9eb; color: #656d76; }
   .box ul { margin: 0 0 10px; padding-left: 20px; }
   .box .confirm { background: #1f883d; color: #fff; border-color: #1f883d; font-weight: 600; width: 100%; padding: 10px; }
@@ -100,7 +101,7 @@
   var KEY = 'counter-app-v1';
   var KEYS = ['A', 'B', 'C'];
   function defaultChoiceList() { return [ { id: 'A', label: 'A' }, { id: 'B', label: 'B' }, { id: 'C', label: 'C' } ]; }
-  function newBox() { return { entries: [], locked: false, checks: { A: false, B: false, C: false } }; }
+  function newBox() { return { entries: [], locked: false, checks: { A: false, B: false, C: false }, confirmedAt: null }; }
   function newItem(name) {
     return { id: Date.now() + '-' + Math.random().toString(36).slice(2), name: name, count: 0 };
   }
@@ -144,6 +145,12 @@
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  function formatDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
   }
 
   var itemsEl = document.getElementById('items');
@@ -204,8 +211,17 @@
     save(); render(); renderSetList();
   }
   var setAddBtn = document.getElementById('setAddItem');
-  setAddBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); });
-  setAddBtn.addEventListener('click', addItemFromSettings);
+  var lastAddAt = 0;
+  function handleAddTap(e) {
+    var now = Date.now();
+    if (now - lastAddAt < 600) { if (e) e.preventDefault(); return; }
+    lastAddAt = now;
+    if (e) e.preventDefault();
+    addItemFromSettings();
+    setNameEl.focus();
+  }
+  setAddBtn.addEventListener('touchend', handleAddTap, { passive: false });
+  setAddBtn.addEventListener('click', handleAddTap);
   setNameEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') addItemFromSettings(); });
 
   function render() {
@@ -231,6 +247,7 @@
       return '<div class="box' + (box.locked ? ' locked' : '') + '">' +
         '<div class="box-head"><strong>ボックス ' + (bi + 1) + '</strong>' +
         '<span class="badge">' + (box.locked ? '確定済み' : '編集中') + '</span></div>' +
+        (box.locked && box.confirmedAt ? '<div class="confirmed-date">確定日：' + formatDate(box.confirmedAt) + '</div>' : '') +
         '<ul>' + rows + '</ul>' +
         '<div class="checks"><div class="checks-title">選択（このボックス）</div>' +
         (state.choicesList.length ? state.choicesList.map(function (c) {
@@ -283,6 +300,7 @@
     } else if (t.hasAttribute('data-confirm')) {
       var box = currentBox();
       box.locked = true;
+      box.confirmedAt = new Date().toISOString();
       state.boxes.push(newBox());
     } else {
       return;
