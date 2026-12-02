@@ -75,13 +75,6 @@
     <label class="field" for="setItemName">項目を追加</label>
     <input id="setItemName" type="text" placeholder="項目名を入力" autocomplete="off">
 
-    <label class="field">選択肢（1つだけ選ぶ）</label>
-    <div class="cats" id="setCatList">
-      <label><input type="radio" name="setcat" value="A" checked> <b>A</b></label>
-      <label><input type="radio" name="setcat" value="B"> <b>B</b></label>
-      <label><input type="radio" name="setcat" value="C"> <b>C</b></label>
-      <label><input type="radio" name="setcat" value=""> 選択なし</label>
-    </div>
 
     <div class="addrow">
       <button type="button" class="submit" id="setAddItem">リストに追加</button>
@@ -99,8 +92,8 @@
   var KEY = 'counter-app-v1';
   var KEYS = ['A', 'B', 'C'];
   function newBox() { return { entries: [], locked: false, checks: { A: false, B: false, C: false } }; }
-  function newItem(name, key) {
-    return { id: Date.now() + '-' + Math.random().toString(36).slice(2), name: name, count: 0, categoryKey: key || '' };
+  function newItem(name) {
+    return { id: Date.now() + '-' + Math.random().toString(36).slice(2), name: name, count: 0 };
   }
 
   var state = load() || { items: [], boxes: [ newBox() ] };
@@ -114,7 +107,7 @@
   if (Array.isArray(state.itemCandidates)) {
     state.itemCandidates.forEach(function (c) {
       var exists = state.items.some(function (it) { return it.name === c; });
-      if (c && !exists) state.items.push(newItem(c, ''));
+      if (c && !exists) state.items.push(newItem(c));
     });
     state.itemCandidates = [];
   }
@@ -151,7 +144,6 @@
     }
     setListEl.innerHTML = state.items.map(function (it) {
       return '<div class="setitem"><span class="nm">' + esc(it.name) +
-        (it.categoryKey ? '<span class="cat">' + esc(it.categoryKey) + '</span>' : '') +
         '</span><button type="button" data-delitem="' + it.id + '" aria-label="削除">×</button></div>';
     }).join('');
   }
@@ -164,8 +156,7 @@
   function addItemFromSettings() {
     var name = setNameEl.value.trim();
     if (!name) { setNameEl.focus(); return; }
-    var sel = document.querySelector('input[name="setcat"]:checked');
-    state.items.push(newItem(name, sel ? sel.value : ''));
+    state.items.push(newItem(name));
     setNameEl.value = '';
     save(); render(); renderSetList();
     setNameEl.focus();
@@ -178,7 +169,7 @@
     itemsEl.innerHTML = state.items.map(function (it) {
       return '<div class="item">' +
         '<button type="button" class="use" data-use="' + it.id + '"' + (it.count <= 0 ? ' disabled' : '') + '>ボックスへ</button>' +
-        '<span class="name">' + esc(it.name) + (it.categoryKey ? '<span class="cat">' + esc(it.categoryKey) + '</span>' : '') + '</span>' +
+        '<span class="name">' + esc(it.name) + '</span>' +
         '<span class="counter">' +
           '<button type="button" data-dec="' + it.id + '"' + (it.count <= 0 ? ' disabled' : '') + '>−</button>' +
           '<span class="count">' + it.count + '</span>' +
@@ -189,8 +180,7 @@
 
     boxListEl.innerHTML = state.boxes.map(function (box, bi) {
       var rows = box.entries.map(function (en) {
-        var label = en.categoryKey ? '（' + en.categoryKey + '）' : '';
-        return '<li>' + esc(en.name) + label + ' × ' + en.count + '</li>';
+        return '<li>' + esc(en.name) + ' × ' + en.count + '</li>';
       }).join('');
       if (!rows) rows = '<li style="list-style:none;margin-left:-20px;color:#656d76;">（まだ何も入っていません）</li>';
 
@@ -231,8 +221,8 @@
           it.count--;
           var box = currentBox();
           var found = null;
-          box.entries.forEach(function (en) { if (en.name === it.name && en.categoryKey === it.categoryKey) found = en; });
-          if (found) found.count++; else box.entries.push({ name: it.name, count: 1, categoryKey: it.categoryKey || '' });
+          box.entries.forEach(function (en) { if (en.name === it.name) found = en; });
+          if (found) found.count++; else box.entries.push({ name: it.name, count: 1 });
         }
       });
     } else if (t.hasAttribute('data-check')) {
